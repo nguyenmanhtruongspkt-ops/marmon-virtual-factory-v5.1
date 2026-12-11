@@ -1,3 +1,4 @@
+import {fallback,askBackend,preview,sanitizeChanges} from './hybrid.js';
 import './style.css';
 import {createFactory,advance,metrics,invest,clone,STAGES,FAMILIES} from './simulation.js';
 import {recommendations} from './agents.js';
@@ -30,3 +31,10 @@ bind('compare',()=>{if(!scenarioA){el('comparison').textContent='Save Scenario A
 bind('export',()=>{const blob=new Blob([JSON.stringify({version:'5.1',synthetic:true,state:s},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='marmon-v5.1-scenario.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 bind('iso',()=>scene.view('iso'));bind('top',()=>scene.view('top'));bind('front',()=>scene.view('front'));bind('walls',()=>scene.toggleWalls());bind('motion',()=>{const on=scene.toggleMotion();el('motion').textContent=on?'Pause motion':'Resume motion';});
 controls();render();
+
+let suggested=null;
+const aiApi=import.meta.env.VITE_AI_API_URL||'';
+el('previewAI').disabled=true;el('applyAI').disabled=true;
+bind('askAI',async()=>{const role=el('director').value,question=el('question').value.trim();if(!question){el('aiAnswer').textContent='Enter a question first.';return;}el('askAI').disabled=true;el('aiMode').textContent='Analyzing current synthetic factory state...';try{let result;try{result=await askBackend(s,role,question,aiApi);}catch(err){result=fallback(s,role,question);result.answer+='\n(LLM unavailable: '+err.message+')';}suggested=sanitizeChanges(result.changes);el('aiMode').textContent=result.mode==='llm'?'LLM connected through backend':'Rule-based fallback';el('aiAnswer').textContent=result.answer+'\nProposed settings: '+JSON.stringify(suggested);el('previewAI').disabled=false;el('applyAI').disabled=Object.keys(suggested).length===0;el('aiPreview').textContent='Run preview before approving.';}finally{el('askAI').disabled=false;}});
+bind('previewAI',()=>{if(!suggested)return;const p=preview(s,suggested,30);el('aiPreview').textContent=`30-day controlled trial (same seed)\nBaseline: EBIT $${Math.round(p.baseline.ebit).toLocaleString()}, OTD ${p.baseline.otd.toFixed(1)}%, WIP ${p.baseline.wip}\nTrial: EBIT $${Math.round(p.trial.ebit).toLocaleString()}, OTD ${p.trial.otd.toFixed(1)}%, WIP ${p.trial.wip}\nSynthetic proxy, not a forecast.`;});
+bind('applyAI',()=>{if(!suggested)return;Object.assign(s.settings,suggested);s.events.push(`Day ${s.day}: Plant Director approved AI suggested KPI controls: ${JSON.stringify(suggested)}`);controls();render();el('aiMode').textContent='Approved by Plant Director. Advance time to see effects.';suggested=null;el('applyAI').disabled=true;el('previewAI').disabled=true;});

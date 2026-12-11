@@ -1,6 +1,45 @@
-// Synthetic planning + workforce + financial model; deterministic random seed.
-export const stages=['Wire Prep','Cold Heading','Thread Rolling','Heat Treat','Coating','Inspection','Packing','Warehouse'];
-export const defaults=()=>({day:0,seed:29183,cash:5,orders:[],created:0,finished:0,scrapped:0,late:0,fulfilled:0,queues:Array(8).fill(0),machines:Array.from({length:8},()=>({down:0,processed:0,runDays:0})),v:{demand:100,pm:0,oee:85,scrap:1.5,price:0,staff:100,shifts:2,overtime:0,training:2},revenue:0,cost:0,history:[],log:['Factory V5 initialized. All values synthetic.']});
-export function rand(s){s.seed=(1664525*s.seed+1013904223)>>>0;return s.seed/4294967296}
-export function advance(s,days){for(let d=0;d<days;d++){const day=s.day;let n=Math.max(1,Math.round(16*s.v.demand/100*(.85+.3*rand(s))));s.orders.push({id:s.created+1,qty:n,due:day+5,remaining:n});s.created+=n;s.queues[0]+=n;let staffFactor=s.v.staff/100,shiftFactor=s.v.shifts/2,otFactor=1+s.v.overtime/100;for(let i=7;i>=0;i--){let m=s.machines[i];if(m.down){m.down--;continue}let cap=Math.max(1,Math.round((13+i*1.5)*staffFactor*shiftFactor*otFactor*(1+Math.max(0,s.v.oee-75)*.006)));let done=Math.min(cap,s.queues[i]);s.queues[i]-=done;m.processed+=done;m.runDays++;let loss=0;for(let j=0;j<done;j++)if(rand(s)<Math.max(.004,(3-(3-s.v.scrap)*(.35+s.v.training*.015))/100))loss++;s.scrapped+=loss;let good=done-loss;if(i===7){s.finished+=good;let left=good;for(let o of s.orders){if(left<=0)break;let use=Math.min(left,o.remaining);o.remaining-=use;left-=use;if(day>o.due)s.late+=use;else s.fulfilled+=use}}else s.queues[i+1]+=good;if(rand(s)<Math.max(.01,.07-s.v.pm*.001)){m.down=1+Math.floor(rand(s)*3);s.log.push(`Day ${day+1}: breakdown at ${stages[i]}.`)}}s.day++;let dailyRevenue=s.finished*.0015*(1+s.v.price/100);let dailyCost=s.finished*.00072+s.scrapped*.0003+s.day*(.002+.001*staffFactor*shiftFactor+.0002*s.v.overtime/20+.00008*s.v.training+.00002*s.v.pm);s.revenue=dailyRevenue;s.cost=dailyCost;s.cash=5+(s.revenue-s.cost)*.65;s.history.push({day:s.day,output:s.finished,wip:s.queues.reduce((a,b)=>a+b,0),ebit:s.revenue-s.cost});s.log.push(`Day ${s.day}: output ${s.finished}, WIP ${s.queues.reduce((a,b)=>a+b,0)}.`)}return s}
-export function kpis(s){let wip=s.queues.reduce((a,b)=>a+b,0),ebit=s.revenue-s.cost,closed=s.fulfilled+s.late;let otd=closed?100*s.fulfilled/closed:100;let availability=s.day?100*s.machines.reduce((a,m)=>a+m.runDays,0)/(8*s.day):100;return {wip,ebit,otd,availability,backlog:s.orders.reduce((a,o)=>a+o.remaining,0),margin:s.revenue?100*ebit/s.revenue:0}}
+export const STAGES = ['Wire Preparation','Cold Heading','Thread Rolling','Heat Treatment','Coating','Inspection','Packaging','Warehouse'];
+export const FAMILIES = [
+  {name:'Automotive Standard', share:.46, price:185, material:88},
+  {name:'High Strength', share:.24, price:245, material:118},
+  {name:'Precision', share:.18, price:325, material:145},
+  {name:'Industrial Custom', share:.12, price:290, material:132}
+];
+export const DEFAULT = { demand:100, staffing:100, shifts:2, overtime:0, maintenance:100, training:4, scrapTarget:2, price:100, automation:0 };
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function random(s){s.seed=(Math.imul(1664525,s.seed)+1013904223)>>>0;return s.seed/4294967296;}
+export function createFactory(seed=29183){return {day:0,seed,settings:{...DEFAULT},queues:Array.from({length:8},()=>[]),machines:STAGES.map((name,i)=>({name,capacity:[27,21,23,20,24,26,28,32][i],down:0,run:0,available:0,processed:0,failures:0})),orders:[],nextOrder:1,completed:0,scrapped:0,delivered:0,ontime:0,late:0,inventory:0, revenue:0,cost:0,cash:5_000_000,capex:0,investments:[],history:[],events:[], productOutput:Array(4).fill(0)};}
+const weightedFamily=r=>{let sum=0;for(let i=0;i<FAMILIES.length;i++){sum+=FAMILIES[i].share;if(r<sum)return i;}return 3;};
+function fulfill(s,lots){for(const lot of lots){const order=s.orders.find(o=>o.id===lot.order);if(order&&order.remaining>0){order.remaining--;s.delivered++;if(s.day<=order.due)s.ontime++;else s.late++;s.revenue+=FAMILIES[lot.family].price*s.settings.price/100;}else s.inventory++;}}
+export function advanceDay(s){s.day++;
+ const v=s.settings, demand=Math.round(20*v.demand/100*(.85+.3*random(s)));
+ for(let j=0;j<demand;j++){const family=weightedFamily(random(s));const due=s.day+5+Math.floor(random(s)*4);const order={id:s.nextOrder++,family,remaining:1,due};s.orders.push(order);s.queues[0].push({family,order:order.id});}
+ // Process downstream first so each lot advances at most one stage per day.
+ let dayScrap=0, dayGood=0,dayProcessed=0, dayDowntime=0;
+ for(let i=7;i>=0;i--){const m=s.machines[i];m.available++;if(m.down>0){m.down--;dayDowntime++;continue;}
+ const staff=v.staffing/100,shift=v.shifts/2,ot=1+v.overtime/100;
+ const cap=Math.max(0,Math.floor(m.capacity*staff*shift*ot*(1+v.automation*.005)*(1+v.training*.003)));
+ const count=Math.min(cap,s.queues[i].length);let good=[];
+ for(let j=0;j<count;j++){const lot=s.queues[i].shift();const risk=clamp(v.scrapTarget/100*(1.3-v.training*.02),.001,.15)/8;if(random(s)<risk){s.scrapped++;dayScrap++;}else good.push(lot);}
+ m.processed+=count;m.run+=count>0?1:0;dayProcessed+=count;
+ if(i===7){dayGood+=good.length;s.completed+=good.length;for(const lot of good)s.productOutput[lot.family]++;fulfill(s,good);}else s.queues[i+1].push(...good);
+ const breakdownRisk=clamp(.065*(100/v.maintenance)*(1-v.training*.012),.008,.2);
+ if(random(s)<breakdownRisk){m.down=1+Math.floor(random(s)*2);m.failures++;s.events.push(`Day ${s.day}: ${m.name} breakdown, repair ${m.down} day(s).`);}
+ }
+ // Monthly-scale synthetic cost model expressed in USD, with daily cash accounting.
+ const materialCost=dayGood*115 + dayScrap*110; // Synthetic blended unit-cost proxy
+ const operatingCost=1800*(v.staffing/100)*(v.shifts/2)+v.overtime*13+v.maintenance*6+v.training*40;
+ const dayCost=materialCost+operatingCost;
+ s.cost+=dayCost;s.cash-=dayCost;
+ const newRevenue=s.revenue-(s.history.at(-1)?.revenue??0);s.cash+=newRevenue;
+ for(const project of s.investments){if(!project.active&&s.day>=project.ready){project.active=true;v.automation+=project.gain;s.events.push(`Day ${s.day}: automation commissioned (+${project.gain}% capacity factor).`);}}
+ const k=metrics(s);s.history.push({day:s.day,output:dayGood,scrap:dayScrap,processed:dayProcessed,downtime:dayDowntime,wip:k.wip,backlog:k.backlog,ebit:k.ebit,cash:s.cash,revenue:s.revenue,otd:k.otd});
+ s.events.push(`Day ${s.day}: ${dayGood} finished lots, WIP ${k.wip}, backlog ${k.backlog}.`);
+ if(s.events.length>300)s.events.splice(0,s.events.length-300);
+ if(s.orders.length>2000)s.orders=s.orders.filter(o=>o.remaining>0);
+ return s;
+}
+export function advance(s,days){for(let i=0;i<days;i++)advanceDay(s);return s;}
+export function invest(s,amount=250000,gain=10,delay=45){if(!Number.isFinite(amount)||amount<=0||s.cash<amount)return false;s.cash-=amount;s.capex+=amount;s.investments.push({amount,gain,ready:s.day+delay,active:false});s.events.push(`Day ${s.day}: approved $${amount.toLocaleString()} CAPEX; commissioning in ${delay} days.`);return true;}
+export function metrics(s){const wip=s.queues.reduce((a,q)=>a+q.length,0),backlog=s.orders.reduce((a,o)=>a+o.remaining,0),total=s.ontime+s.late;return {wip,backlog,ebit:s.revenue-s.cost,margin:s.revenue?100*(s.revenue-s.cost)/s.revenue:0,otd:total?100*s.ontime/total:100,availability:s.day?100*s.machines.reduce((a,m)=>a+m.available-m.failures,0)/(8*s.day):100,throughput:s.completed,orders:s.nextOrder-1,scrapRate:s.completed+s.scrapped?100*s.scrapped/(s.completed+s.scrapped):0};}
+export const clone=s=>structuredClone(s);

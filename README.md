@@ -1,48 +1,50 @@
-[README.md](https://github.com/user-attachments/files/36202102/README.md)
-# Marmon Virtual Factory V5.0
+[README.md](https://github.com/user-attachments/files/36202728/README.md)
+# Marmon Vietnam Virtual Factory V5.1
 
-A **synthetic** Three.js factory strategy simulator inspired by the publicly announced Marmon Fastener Vietnam site. **Not an official Marmon application.** No actual production, employee or financial data.
+Independent **synthetic** plant-director simulator. It is **not** an official Marmon application. No actual Marmon production, staffing, machine layout, orders, or financial data is included.
 
-## Local development
+## What's new in 5.1
+
+- Three.js interactive factory with equipment selection, orbit camera, visual WIP and breakdown states.
+- Modular, seeded simulation with lot queues through eight stages, stochastic failures, scrap, order due dates, and synthetic financial/cash proxy.
+- KPI-driven strategy controls, investment commissioning delay, checkpoints, and A/B comparisons.
+- Rule-based management council with explicit director approval. **Not LLM agents.**
+- Unit tests and GitHub Pages workflow (`npm ci` → `npm test` → `npm run build` → deploy).
+
+## Install and test
 
 Requires Node.js 22+.
 
 ```bash
-npm install
+npm ci
+npm test
 npm run dev
 ```
 
-## GitHub deployment
+For production: `npm run build` creates `dist/`. Vite uses `base: './'` so the site works under GitHub Pages project paths.
 
-1. Create a GitHub repository named `marmon-virtual-factory-v5` (private is recommended for source review; check GitHub Pages plan and visibility before publishing).
-2. Upload the contents of this project to the repository's `main` branch, or run:
+## Upgrade the existing GitHub repository
 
-```bash
-git init
-git add .
-git commit -m "Initial V5 factory simulator"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/marmon-virtual-factory-v5.git
-git push -u origin main
-```
+1. Download the V5.1 ZIP and unzip it.
+2. Copy its **contents** to the root of the existing repository, replacing `index.html`, `package.json`, `vite.config.js`, `.github/workflows/deploy.yml` and `src/` as appropriate.
+3. Include `package-lock.json`, `tests/`, `.gitignore`, and this README.
+4. **Do not upload** `node_modules/` or `dist/`. Commit to `main`.
+5. GitHub **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+6. Check **Actions → Test Build Deploy V5.1**. Both build and deploy jobs must pass.
 
-3. In **Settings > Pages > Build and deployment**, select **GitHub Actions**.
-4. The included `.github/workflows/deploy.yml` builds with Vite and deploys `dist/` automatically after pushes to `main`.
+**Important:** Uploading via GitHub's web UI does not automatically delete obsolete files. Remove old root-level `main.js`, `simulation.js`, `style.css` if they remain, and avoid duplicate workflows that deploy simultaneously. A local Git commit is safer for full directory replacement.
 
-### Important
+## Model boundaries
 
-- GitHub Pages hosts a static frontend. There is **no real autonomous AI backend** here; the management brief is rule-based.
-- The simulator runs in browser memory. Export JSON to preserve scenarios. For persistent multi-user state or secure AI services, add a backend later.
-- Never commit Marmon confidential data, credentials or API keys. GitHub Pages may be publicly accessible depending on account/plan.
-- The layout and financial coefficients are synthetic, not a calibrated digital twin.
+- Each 'lot' is a conceptual unit, not an actual factory batch size.
+- Stages advance at most one step per simulated day, and machines use synthetic capacity and stochastic breakdown probabilities.
+- Dashboard EBIT is a **simplified proxy**, not GAAP/IFRS accounting. No working capital, depreciation, tax, receivables, or actual customer data.
+- OTD is based on delivered lots against their simulated due dates; it excludes still-open late orders.
+- 'Target scrap' influences a probabilistic process but is not a guarantee.
+- Checkpoints and Scenario A are in browser memory only; Export JSON downloads the current state, but import is not implemented.
+- Animated conveyors are visual only and do not represent exact simulated material position.
+- Comparing strategies is meaningful only with the same starting checkpoint, seed and simulated horizon.
 
-## Structure
+## Security
 
-- `src/main.js`: Three.js scene and UI.
-- `src/simulation.js`: production planning, staffing, due-date and cost model.
-- `src/style.css`: UI.
-- `.github/workflows/deploy.yml`: CI/CD.
-
-## Source reference
-
-Savills Vietnam, 2025-10-06: Marmon Fastener leased 6,089.88 m² at BW Nhon Trach 1, Dong Nai, for North American fastening markets. https://industrial.savills.com.vn/american-marmon-fastener-company-opens-a-facility-in-viet-nam-strengthening-u-s-investment-presence/
+GitHub Pages is public by default for typical personal repositories. Do not commit confidential Marmon or Bosch information, personal data, credentials or API keys. A real LLM multi-agent backend would require a separately secured service, authentication, budget controls and secret management, not client-side API keys.

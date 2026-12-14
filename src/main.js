@@ -33,7 +33,7 @@ bind('iso',()=>scene.view('iso'));bind('top',()=>scene.view('top'));bind('front'
 controls();render();
 
 let suggested=null;
-const aiApi=import.meta.env.VITE_AI_API_URL||'';
+const aiApi=import.meta.env.VITE_API_BASE_URL||'';
 el('previewAI').disabled=true;el('applyAI').disabled=true;
 bind('askAI',async()=>{const role=el('director').value,question=el('question').value.trim();if(!question){el('aiAnswer').textContent='Enter a question first.';return;}el('askAI').disabled=true;el('aiMode').textContent='Analyzing current synthetic factory state...';try{let result;try{result=await askBackend(s,role,question,aiApi);}catch(err){result=fallback(s,role,question);result.answer+='\n(LLM unavailable: '+err.message+')';}suggested=sanitizeChanges(result.changes);el('aiMode').textContent=result.mode==='llm'?'LLM connected through backend':'Rule-based fallback';el('aiAnswer').textContent=result.answer+'\nProposed settings: '+JSON.stringify(suggested);el('previewAI').disabled=false;el('applyAI').disabled=Object.keys(suggested).length===0;el('aiPreview').textContent='Run preview before approving.';}finally{el('askAI').disabled=false;}});
 bind('previewAI',()=>{if(!suggested)return;const p=preview(s,suggested,30);el('aiPreview').textContent=`30-day controlled trial (same seed)\nBaseline: EBIT $${Math.round(p.baseline.ebit).toLocaleString()}, OTD ${p.baseline.otd.toFixed(1)}%, WIP ${p.baseline.wip}\nTrial: EBIT $${Math.round(p.trial.ebit).toLocaleString()}, OTD ${p.trial.otd.toFixed(1)}%, WIP ${p.trial.wip}\nSynthetic proxy, not a forecast.`;});

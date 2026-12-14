@@ -1,50 +1,29 @@
-[README.md](https://github.com/user-attachments/files/36202728/README.md)
-# Marmon Vietnam Virtual Factory V5.1
+[README.md](https://github.com/user-attachments/files/36301028/README.md)
+# Marmon V5.2 Node.js backend deployment kit
 
-Independent **synthetic** plant-director simulator. It is **not** an official Marmon application. No actual Marmon production, staffing, machine layout, orders, or financial data is included.
+This is an ADD-ON to the existing GitHub repository, not a replacement for its frontend.
 
-## What's new in 5.1
+## 1. Commit code
+Copy `backend/` to the root of `nguyenmanhtruongspkt-ops/marmon-virtual-factory-v5.1` on a feature branch. Do not commit a real `.env` or API key. `frontend/hybrid-backend-example.js` is an integration example, not a drop-in replacement for all of `src/hybrid.js`.
 
-- Three.js interactive factory with equipment selection, orbit camera, visual WIP and breakdown states.
-- Modular, seeded simulation with lot queues through eight stages, stochastic failures, scrap, order due dates, and synthetic financial/cash proxy.
-- KPI-driven strategy controls, investment commissioning delay, checkpoints, and A/B comparisons.
-- Rule-based management council with explicit director approval. **Not LLM agents.**
-- Unit tests and GitHub Pages workflow (`npm ci` → `npm test` → `npm run build` → deploy).
+## 2. Deploy Render web service
+At https://dashboard.render.com select New > Web Service, connect the GitHub repository, branch `main` after merge, Root Directory `backend`, Runtime Node, Build Command `npm install`, Start Command `npm start`, Health Check Path `/health`.
+Set environment variables in Render Dashboard:
+- OPENAI_API_KEY: real secret, only on Render
+- OPENAI_MODEL: model available to your account (example `gpt-5.5`)
+- ALLOWED_ORIGIN: exact GitHub Pages ORIGIN, e.g. `https://username.github.io` (NO path, NO trailing slash)
+- DAILY_REQUEST_LIMIT: 100 (adjust budget)
+- NODE_VERSION: 22
 
-## Install and test
+After deployment, visit `https://YOUR-SERVICE.onrender.com/health` and check status ok + llmConfigured true. This does not test actual LLM API access.
 
-Requires Node.js 22+.
+## 3. Wire frontend
+Your current V5.2 compiled artifact contains a `Backend not configured` stub. In the SOURCE `src/hybrid.js`, replace the stub with the fetch approach in `frontend/hybrid-backend-example.js`, preserving the export name/signature expected by `src/main.js`.
+Set `VITE_API_BASE_URL` to your actual Render URL during GitHub Actions Vite BUILD (e.g. via GitHub Actions repository variable and `env: VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}` on the build step). This URL is public; NEVER put OPENAI_API_KEY into GitHub Pages or any `VITE_` variable.
+Commit via PR, merge to main, let GitHub Pages redeploy.
 
-```bash
-npm ci
-npm test
-npm run dev
-```
+## 4. Verify
+Open GitHub Pages. Select COO and ask a question. If mode displays LLM, backend connection succeeded; if fallback, inspect browser DevTools Network /api/ask and Render logs. Test Preview 30 days, then Approve. Approval should change only simulation settings, not automatically spend money.
 
-For production: `npm run build` creates `dist/`. Vite uses `base: './'` so the site works under GitHub Pages project paths.
-
-## Upgrade the existing GitHub repository
-
-1. Download the V5.1 ZIP and unzip it.
-2. Copy its **contents** to the root of the existing repository, replacing `index.html`, `package.json`, `vite.config.js`, `.github/workflows/deploy.yml` and `src/` as appropriate.
-3. Include `package-lock.json`, `tests/`, `.gitignore`, and this README.
-4. **Do not upload** `node_modules/` or `dist/`. Commit to `main`.
-5. GitHub **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-6. Check **Actions → Test Build Deploy V5.1**. Both build and deploy jobs must pass.
-
-**Important:** Uploading via GitHub's web UI does not automatically delete obsolete files. Remove old root-level `main.js`, `simulation.js`, `style.css` if they remain, and avoid duplicate workflows that deploy simultaneously. A local Git commit is safer for full directory replacement.
-
-## Model boundaries
-
-- Each 'lot' is a conceptual unit, not an actual factory batch size.
-- Stages advance at most one step per simulated day, and machines use synthetic capacity and stochastic breakdown probabilities.
-- Dashboard EBIT is a **simplified proxy**, not GAAP/IFRS accounting. No working capital, depreciation, tax, receivables, or actual customer data.
-- OTD is based on delivered lots against their simulated due dates; it excludes still-open late orders.
-- 'Target scrap' influences a probabilistic process but is not a guarantee.
-- Checkpoints and Scenario A are in browser memory only; Export JSON downloads the current state, but import is not implemented.
-- Animated conveyors are visual only and do not represent exact simulated material position.
-- Comparing strategies is meaningful only with the same starting checkpoint, seed and simulated horizon.
-
-## Security
-
-GitHub Pages is public by default for typical personal repositories. Do not commit confidential Marmon or Bosch information, personal data, credentials or API keys. A real LLM multi-agent backend would require a separately secured service, authentication, budget controls and secret management, not client-side API keys.
+## Security / limitations
+This starter is for personal demo only, not a public multi-user paid service. Origin restriction is NOT authentication; callers can forge Origin. Add server-side authentication, stronger rate limiting (Redis), persistent budget tracking, logging controls, and monitoring before public production use. Never put real Marmon/Bosch information into an external LLM without authorization. Local counters reset on restart. All factory metrics are synthetic.

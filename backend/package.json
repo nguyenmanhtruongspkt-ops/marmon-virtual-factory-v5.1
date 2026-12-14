@@ -1,0 +1,1 @@
+{"name":"marmon-ai-backend","version":"5.2.1","private":true,"type":"module","engines":{"node":">=22"},"scripts":{"start":"node server.js","test":"node --check server.js"}}
